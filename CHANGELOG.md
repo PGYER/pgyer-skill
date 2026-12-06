@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-06
+
+### Changed
+- Bundled script refreshed from upstream `8f4847f`: when it cannot get an
+  upload token it prints PGYER's error code and message; it waits about
+  3.5 minutes for processing instead of one, and prints the build key when
+  it gives up; the missing-key error names `PGYER_API_KEY` and the CLI
+  login instead of only `-k`.
+- Upload reports mention the CLI's new `qrCodeUrl` (`@pgyer/cli` 0.3.1 and
+  later) and say what the QR code opens: the install link of that build.
+- Troubleshooting: the pgyerapp.com CDN no longer caches API replies, so
+  uploads through `api.pgyerapp.com` finish even with GET status checks.
+
 ## [0.4.0] - 2026-12-06
 
 Brings the skill in line with PGYER's current tools. Agents that installed

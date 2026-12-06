@@ -144,8 +144,9 @@ settings.
   always installs exactly that build. Give this link after an upload.
 - App download page: `https://www.pgyer.com/<buildShortcutUrl>`. It shows
   the app's current latest version, which may be another build.
-- QR code: `data.buildQRCodeURL` from `app/view`, or
-  `https://www.pgyer.com/app/qrcodeHistory/<long-hex>` (see response).
+- QR code: `data.buildQRCodeURL` from `app/buildInfo` or `app/view`, a PNG
+  at `https://www.pgyer.com/app/qrcodeHistory/<...>`. It encodes the install
+  link of that build (`https://www.pgyer.com/<buildKey>`).
 - Icon: `https://cdn-app-icon2.pgyer.com/...` (returned in `data.iconUrl`
   from `app/view`, or compose from `buildIcon` hash).
 

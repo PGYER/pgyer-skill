@@ -54,7 +54,7 @@ PGYER_API_KEY="$(sed -n 's/^api_key=//p' ~/.pgyer/config)" ./pgyer_upload.sh /pa
 
 ### Updating this copy
 
-The copy matches upstream commit `109023e` (2026-12-06). To re-pull:
+The copy matches upstream commit `8f4847f` (2026-12-06). To re-pull:
 
 ```bash
 curl -fsSL \

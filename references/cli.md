@@ -39,8 +39,9 @@ code of that link drawn in the terminal.
 `appKey`, `buildKey`, `buildName`, `buildVersion` (version),
 `buildVersionNo` (version code), `buildBuildVersion` (PGYER build number),
 `buildIdentifier`, `shortcut`, `url` (download page), `installUrl` (this
-build), `installType`. There is no QR code URL; use MCP `get_app` or tell the
-user the download page shows one.
+build), `qrCodeUrl` (from CLI 0.3.1: a QR code image of `installUrl`),
+`installType`. With an older CLI there is no `qrCodeUrl`: tell the user the
+download page shows a QR code.
 
 If processing takes longer than `--timeout`, the error names the build key:
 

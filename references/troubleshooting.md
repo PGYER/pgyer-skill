@@ -50,14 +50,16 @@ file changed mid-upload. Retry from Step 1.
 **Step 3 keeps returning `1246` / `1247` for >2 minutes:** the build is
 unusually large or PGYER's processing is backed up. Continue polling; abort
 after ~5 min and report the `buildKey` to the user so they can check the web
-dashboard. The bundled script stops after about a minute ("Build check
-failed after 60 attempts"), but PGYER usually still publishes the build:
-check the app's builds before uploading again or re-running a CI job.
+dashboard. The bundled script stops after about 3.5 minutes ("Build check
+failed after 60 attempts") and prints the build key, but PGYER usually still
+publishes the build: check the app's builds before uploading again or
+re-running a CI job.
 
-**Script says "Failed to get upload token":** it does not show PGYER's
-reason. Run `npx -y @pgyer/cli apps list` (or `app/listMy` with curl) with
-the same key to see the error code: `1002` is a wrong key, `1216` a quota
-or expired app.
+**Script says "Failed to get upload token (code N): …":** look the code up
+in the table above: `1002` is a wrong key, `1216` a quota or expired app.
+Older copies (Skill 0.4.0 and earlier) print no code: run
+`npx -y @pgyer/cli apps list` (or `app/listMy` with curl) with the same key
+to see it.
 
 **iOS upload succeeds but the iPhone cannot install it:** the device's
 UDID is not in the build's provisioning profile (development and ad-hoc
@@ -76,10 +78,11 @@ installs only on devices whose UDID is in its provisioning profile. Add
 the UDID in the Apple Developer account, regenerate the profile and
 rebuild.
 
-**Upload through `api.pgyerapp.com` never finishes:** poll `app/buildInfo`
-with POST, not GET. The pgyerapp.com CDN can cache a GET reply, and then
-returns the first "still processing" answer on every check. The bundled
-script uses POST since 2026-12-06.
+**Upload through `api.pgyerapp.com` never finished (before 2026-12-06):**
+the pgyerapp.com CDN cached GET replies, so `app/buildInfo` returned the
+first "still processing" answer on every check. The CDN no longer caches
+API replies; polling with POST, as the bundled script does, avoids the
+problem with any cache.
 
 ## Auth setup confusion
 
