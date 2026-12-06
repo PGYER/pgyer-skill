@@ -46,7 +46,7 @@ into a configuration file inside a project: it is easily committed.
 
 ```bash
 # Claude Code
-claude mcp add pgyer -- npx -y @pgyer/cli mcp
+claude mcp add --scope user pgyer -- npx -y @pgyer/cli mcp
 
 # Codex CLI (raise the 60-second tool timeout for large uploads in ~/.codex/config.toml:
 # tool_timeout_sec = 900 under [mcp_servers.pgyer])

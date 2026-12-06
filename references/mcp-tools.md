@@ -16,9 +16,9 @@ the server then reads the saved key and the configuration needs no key:
 
 ```bash
 # Claude Code
-claude mcp add pgyer -- npx -y @pgyer/cli mcp
+claude mcp add --scope user pgyer -- npx -y @pgyer/cli mcp
 # or, with a key from an environment variable the user has set:
-claude mcp add pgyer --env PGYER_API_KEY="$PGYER_API_KEY" -- npx -y @pgyer/cli mcp
+claude mcp add --scope user pgyer --env PGYER_API_KEY="$PGYER_API_KEY" -- npx -y @pgyer/cli mcp
 
 # Codex (~/.codex/config.toml); raise the 60-second tool timeout for large uploads
 # [mcp_servers.pgyer]
@@ -69,8 +69,8 @@ ID, or creates the app on the first upload.
 - `installUrl` — `https://www.pgyer.com/<buildKey>`, the install link of
   **this** build. Give it to the user first.
 - `appName`, `platform`, `version`, `versionCode`, `buildNumber`, `identifier`
-- `shortcut`, `downloadPageUrl` — the app's download page, which always shows
-  the newest build
+- `shortcut`, `downloadPageUrl` — the app's download page, which shows the
+  version the app is set to (usually the newest build)
 - `qrCodeUrl`, `installType`, `fileName`, `fileSize`, `createdAt`
 
 When `status` is `processing`, call `get_upload_status` with the `buildKey`

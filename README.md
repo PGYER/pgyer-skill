@@ -85,7 +85,7 @@ MCP 服务器包含在蒲公英命令行工具中，需要 Node.js 20.19 或更�
 ```bash
 # 先登录一次（见上文「配置 API Key」），MCP 配置里就不用写 Key
 # Claude Code
-claude mcp add pgyer -- npx -y @pgyer/cli mcp
+claude mcp add --scope user pgyer -- npx -y @pgyer/cli mcp
 
 # Codex CLI（上传大文件时，在 ~/.codex/config.toml 的 [mcp_servers.pgyer] 下设置 tool_timeout_sec = 900）
 codex mcp add pgyer -- npx -y @pgyer/cli mcp
@@ -182,7 +182,7 @@ npx -y @pgyer/cli auth login
 export PGYER_API_KEY=<your key>
 
 # Optional: the MCP server (Node.js 20.19+); it reads the saved login
-claude mcp add pgyer -- npx -y @pgyer/cli mcp
+claude mcp add --scope user pgyer -- npx -y @pgyer/cli mcp
 ```
 
 Then ask your agent things like *"Build it, upload to PGYER and send me

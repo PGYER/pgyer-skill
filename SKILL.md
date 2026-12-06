@@ -93,11 +93,11 @@ The user may be away from the computer, driving you from a phone. The install li
    - the **install link for this exact build**: MCP `installUrl`, CLI `Install:` line or `installUrl`, script `Build:` line. It is `https://www.pgyer.com/<buildKey>`; give the script's link as printed (it may use `pgyer.com` or a fallback domain, which work the same). Say it can be opened on the phone to install;
    - app name, version and version code, and PGYER's build number (see Conventions);
    - the QR code URL, when the result has one (MCP `qrCodeUrl`, CLI `--json` `qrCodeUrl` from 0.3.1, script `-j` `buildQRCodeURL`). It is an image of this build's install link. Without one, say the download page shows a QR code;
-   - the app's download page `https://www.pgyer.com/<shortcut>`, which always shows the app's current version.
-6. Say how the build installs: password install needs the password (say so, do not repeat it); invite install works for the app's owner and invited testers, signed in to PGYER in the phone's browser. The script's result does not include the install type: say it keeps the app's current setting, or the one set with `-t`.
+   - the app's download page `https://www.pgyer.com/<shortcut>`, which shows the version the app is set to (usually the newest build, but `set_latest_version` can pin another).
+6. Say how the build installs: password install needs the password (say so, do not repeat it); invite install works only for the app's own account and developer members (成员类型「开发成员」) who accepted the invitation, signed in to PGYER in the phone's browser; tester members (测试成员) cannot install, so suggest public or password install for them. The script's result does not include the install type: say it keeps the app's current setting, or the one set with `-t`.
 7. If PGYER is still processing when the wait ends, report the `buildKey` and check later with `get_upload_status` or `pgyer uploads wait <buildKey>`. The script waits about 3.5 minutes; when it gives up it prints the build key ("PGYER may still publish it as build …"), and older copies print none: then find the new build with `list_versions` / `pgyer versions list` / `app/builds`. Do not upload again.
 
-The install type, password and install period apply to the whole app (its download page and every tester), not only to this build. Set them at upload only when the user asked; switching to password or invite install locks out testers who don't have the password or an invitation.
+The install type, password and install period apply to the whole app (its download page and every tester), not only to this build. Set them at upload only when the user asked; switching to password install locks out testers who don't have the password, and invite install locks out every tester member.
 
 Install problems on devices:
 
