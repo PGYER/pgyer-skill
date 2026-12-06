@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-06
+
+### Fixed
+- Invite install: only the app's own account and developer members who
+  accepted the invitation can install (signed in); tester members cannot.
+  0.4.0 and 0.4.1 told agents that invited testers could install.
+- The download page shows the version the app is set to, usually but not
+  always the newest build (`references/mcp-tools.md` said "always").
+- `claude mcp add` commands use `--scope user`, so the MCP server works in
+  every project, like the Skill installed with `-g`.
+
 ## [0.4.1] - 2026-12-06
 
 ### Changed

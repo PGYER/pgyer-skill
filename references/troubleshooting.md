@@ -69,8 +69,10 @@ the profile and rebuild, or use an enterprise profile if the team has one.
 **Upload succeeds but testers cannot install:** check the install type
 (`installType` from MCP `get_app`, or `buildInstallType` from `app/view`).
 Password install (`2`): testers need the password; show it only if the user
-asks for it. Invite-only install (`3`): the tester must be invited to the
-app and signed in to PGYER. An install period that has ended also blocks
+asks for it. Invite-only install (`3`): only the app's own account and developer
+members (「开发成员」) who accepted the invitation can install, signed in to
+PGYER; tester members (「测试成员」) cannot. Use public or password install
+for testers. An install period that has ended also blocks
 installs.
 
 **iOS install fails on one iPhone but works on others:** an ad-hoc build
