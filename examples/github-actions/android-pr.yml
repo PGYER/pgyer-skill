@@ -1,0 +1,67 @@
+# Drop this into your repo at .github/workflows/pgyer-pr.yml
+#
+# Android project — builds every pull request, uploads it to PGYER and
+# comments the install link and QR code on the pull request. Later pushes to
+# the same pull request update that comment. Reviewers install the build from
+# the pull request on their phone, including in the GitHub mobile app.
+#
+# Use it when changes arrive as pull requests: from teammates, or from cloud
+# coding agents such as GitHub Copilot coding agent, OpenAI Codex or Claude
+# Code on the web.
+#
+# For iOS or HarmonyOS, make the same three changes to ios.yml or harmony.yml:
+# the pull_request trigger, the permissions block, and prComment: true.
+#
+# Required setup:
+#   1. Create an API key at https://www.pgyer.com/account/api
+#      (a separate key with the "CI 上传 / CI upload" preset is best).
+#   2. In GitHub: Settings -> Secrets and variables -> Actions
+#      -> add a repository secret named PGYER_API_KEY
+#
+# Notes:
+#   - Trigger on pull_request OR on push, not both: with both, every
+#     pull-request commit is built and uploaded twice.
+#   - Pull requests from forks get no secrets and no write permission, so
+#     they are not uploaded or commented.
+#   - Public repository: everyone who can see the pull request can open the
+#     install link. Use password or invite-only install (see below). The
+#     password is never shown in the comment.
+
+name: PGYER build for pull requests
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+  pull-requests: write   # needed to comment on the pull request
+
+concurrency:
+  group: pgyer-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Set up JDK
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Build debug APK
+        run: ./gradlew assembleDebug
+
+      - name: Upload to PGYER and comment on the pull request
+        uses: PGYER/pgyer-upload-app-action@v2
+        with:
+          _api_key: ${{ secrets.PGYER_API_KEY }}
+          appFilePath: app/build/outputs/apk/debug/app-debug.apk
+          buildUpdateDescription: "PR #${{ github.event.pull_request.number }}: ${{ github.event.pull_request.title }}"
+          prComment: true
+          # Public repository? Limit who can install:
+          # buildInstallType: 2                           # 2 password, 3 invite only
+          # buildPassword: ${{ secrets.PGYER_INSTALL_PASSWORD }}

@@ -10,11 +10,12 @@
 ## 这是什么
 
 [蒲公英](https://www.pgyer.com) 是国内最常用的 iOS / Android / HarmonyOS 内测分发平台。
-本 skill 让你的 AI agent 自动处理蒲公英相关任务：上传安装包、获取下载短链 / 二维码、
-查询应用信息和历史版本、生成 CI/CD 模板等。
+本 skill 让你的 AI agent 自动处理蒲公英相关任务：上传安装包并把这一版的安装链接交给你、
+查询应用信息和历史版本、生成 CI/CD 模板（包括每个 Pull Request 自动出包并在 PR 里留下安装链接）等。
 
-它**不重复造轮子**：当 [`pgyer-mcp-server`](https://github.com/PGYER/pgyer-mcp-server)
-已安装时直接调用官方 MCP；其他场景使用蒲公英官方开源的 shell 脚本和 API。
+它**不重复造轮子**：已安装蒲公英官方 MCP 服务器时直接调用；否则使用
+[蒲公英命令行工具](https://github.com/PGYER/pgyer-cli)（`npx -y @pgyer/cli`），
+或蒲公英官方开源的 shell 脚本和 API。
 
 ## 安装
 
@@ -47,54 +48,68 @@ cd pgyer-skill
 
 ## 配置 API Key
 
-在 [蒲公英 API 页面](https://www.pgyer.com/account/api) 获取你的 API Key，
-然后任选一种方式配置：
+**方式 1：浏览器登录（推荐用于个人电脑）**
 
-**方式 1：环境变量（推荐用于 CI）**
+```bash
+npx -y @pgyer/cli auth login
+```
+
+登录蒲公英后，API Key 会保存在本机，MCP 服务器、命令行工具和自带脚本都能读取。
+
+也可以在 [蒲公英 API 页面](https://www.pgyer.com/account/api) 创建 API Key 后手动配置。
+给 AI agent 或 CI 使用时，建议单独创建一个「CI 上传」类型的 Key：它只能上传和查询，可以随时单独作废。
+
+**方式 2：环境变量（推荐用于 CI）**
 
 ```bash
 export PGYER_API_KEY=<你的 key>
 ```
 
-**方式 2：本地配置文件（推荐用于个人电脑）**
+**方式 3：本地配置文件（没有浏览器的远程机器）**
+
+写入命令行工具的配置文件，MCP、命令行工具和自带脚本都能读取。以下命令在 bash 中运行，输入 Key 时不会显示，也不会留在命令历史里：
 
 ```bash
-mkdir -p ~/.pgyer && chmod 700 ~/.pgyer
-echo 'api_key=<你的 key>' > ~/.pgyer/config
-chmod 600 ~/.pgyer/config
+mkdir -p ~/.config/pgyer && chmod 700 ~/.config/pgyer
+( umask 077; read -rsp 'PGYER API key: ' k; echo
+  [ -n "$k" ] && printf '{"apiKey":"%s"}\n' "$k" > ~/.config/pgyer/config.json || echo 'No key entered' )
 ```
+
+旧版 skill 写入的 `~/.pgyer/config` 仍然有效：agent 会读取其中的 Key 并交给上传工具。
 
 ## 可选：安装官方 MCP Server
 
-skill 在 MCP server 存在时优先调用它，体验更顺滑。
-常见 agent 的一键安装命令：
+skill 在 MCP 服务器存在时优先调用它：上传时可以设置全部选项，并直接拿到这一版的安装链接。
+MCP 服务器包含在蒲公英命令行工具中，需要 Node.js 20.19 或更高版本。常见 agent 的安装命令：
 
 ```bash
+# 先登录一次（见上文「配置 API Key」），MCP 配置里就不用写 Key
 # Claude Code
-claude mcp add --transport stdio pgyer \
-  --env PGYER_API_KEY=<你的 key> \
-  -- npx -y pgyer-mcp-server
+claude mcp add pgyer -- npx -y @pgyer/cli mcp
 
-# Codex CLI
-codex mcp add pgyer --env PGYER_API_KEY=<你的 key> -- npx -y pgyer-mcp-server
-
-# VSCode
-code --add-mcp '{"name":"pgyer","command":"npx","args":["-y","pgyer-mcp-server"],"env":{"PGYER_API_KEY":"<你的 key>"}}'
+# Codex CLI（上传大文件时，在 ~/.codex/config.toml 的 [mcp_servers.pgyer] 下设置 tool_timeout_sec = 900）
+codex mcp add pgyer -- npx -y @pgyer/cli mcp
 ```
 
-其他 agent（Cursor / Windsurf / Cline / Continue 等）的 MCP 配置方法见
+不要把 API Key 写进项目里的配置文件，容易被提交到代码仓库。
+
+已经用 `npx -y pgyer-mcp-server` 配置的可以继续使用（2.x 版本启动的是同一个服务器）。
+其他 agent（VS Code / Cursor / Windsurf / Cline / Continue 等）的 MCP 配置方法见
 [`docs/use-with-other-agents.md`](docs/use-with-other-agents.md)。
 
 ## 使用示例
 
 配好之后，直接对你的 AI agent 说话即可：
 
-- 「把 `build/release/app.apk` 上传到蒲公英，密码设为 `qa2026`」
+- 「打个包传到蒲公英，把安装链接发我」
+- 「把 `build/release/app.apk` 上传到蒲公英，设成密码安装」
 - 「我蒲公英上有哪些应用？」
 - 「查一下短链 `zhinengshouced` 这个应用的最新版本」
 - 「给我的 Android 项目加一个发布到蒲公英的 GitHub Action」
+- 「每个 Pull Request 都自动出一个测试包，把安装链接贴在 PR 里」
 
-agent 会自动判断走 MCP 还是 shell 脚本，并把短链、二维码、密码等关键信息整理回来。
+agent 会自动选择 MCP、命令行工具或 shell 脚本，把这一版的安装链接放在最前面，再附上版本号、二维码和安装方式。
+你不在电脑前时也能直接在手机上点开安装。
 
 ## 目录结构
 
@@ -102,7 +117,8 @@ agent 会自动判断走 MCP 还是 shell 脚本，并把短链、二维码、�
 pgyer-skill/
 ├── SKILL.md                  # skill 主体（agent 启动时读取）
 ├── references/
-│   ├── mcp-tools.md          # MCP 工具参数与限制
+│   ├── mcp-tools.md          # MCP 工具参数与返回字段
+│   ├── cli.md                # 命令行工具的命令、参数与 --json 字段
 │   ├── api-cheatsheet.md     # 蒲公英 HTTP API 速查
 │   └── troubleshooting.md    # 常见错误码、网络问题、排查思路
 ├── scripts/
@@ -112,6 +128,7 @@ pgyer-skill/
 ├── examples/                # CI/CD 模板，按平台 × OS 组织
 │   ├── github-actions/
 │   │   ├── android.yml
+│   │   ├── android-pr.yml   # 每个 Pull Request 出包并在 PR 里留下安装链接
 │   │   ├── ios.yml
 │   │   └── harmony.yml
 │   ├── gitlab-ci/
@@ -130,9 +147,9 @@ pgyer-skill/
 ## 反馈与贡献
 
 - 问题报告：https://github.com/PGYER/pgyer-skill/issues
-- 改了 `SKILL.md` / `references/`？请跑一遍 [`tests/scenarios.md`](tests/scenarios.md) 里的 10 个路由回归测试，确保没破坏决策逻辑。
+- 改了 `SKILL.md` / `references/`？请跑一遍 [`tests/scenarios.md`](tests/scenarios.md) 里的路由回归测试，确保没破坏决策逻辑。
 - 相关项目：
-  - https://github.com/PGYER/pgyer-mcp-server
+  - https://github.com/PGYER/pgyer-cli（命令行工具与 MCP 服务器）
   - https://github.com/PGYER/upload-app-api-example
   - https://github.com/PGYER/pgyer-upload-app-action
 
@@ -145,9 +162,13 @@ pgyer-skill/
 Official PGYER (蒲公英) **Agent Skill** for iOS / Android / HarmonyOS beta
 distribution. Works with Claude Code, Cursor, Windsurf, Codex CLI, OpenCode,
 Gemini, and 50+ other AI agents via the open
-[`skills`](https://github.com/vercel-labs/skills) CLI. Wraps the official
-`pgyer-mcp-server` when installed; falls back to PGYER's official
-shell-script upload flow otherwise.
+[`skills`](https://github.com/vercel-labs/skills) CLI. Uses PGYER's official
+MCP server when installed, otherwise the
+[PGYER CLI](https://github.com/PGYER/pgyer-cli) (`npx -y @pgyer/cli`) or
+PGYER's official upload script. After an upload, the agent hands you the
+install link of that exact build, which you can open on your phone. It also
+writes CI templates, including one that builds every pull request and
+comments the install link on it.
 
 ### Quick start
 
@@ -155,14 +176,19 @@ shell-script upload flow otherwise.
 # Install via the open skills CLI (recommended — works for 50+ agents)
 npx skills add PGYER/pgyer-skill -g
 
-# Set your API key (one of)
-export PGYER_API_KEY=<your key>   # from https://www.pgyer.com/account/api
-# or
-echo 'api_key=<your key>' > ~/.pgyer/config && chmod 600 ~/.pgyer/config
+# Sign in once (saves the API key on this computer)
+npx -y @pgyer/cli auth login
+# or set a key from https://www.pgyer.com/account/api
+export PGYER_API_KEY=<your key>
+
+# Optional: the MCP server (Node.js 20.19+); it reads the saved login
+claude mcp add pgyer -- npx -y @pgyer/cli mcp
 ```
 
-Then ask your agent things like *"Upload `build/app-release.apk` to PGYER
-with install password `qa2026`"* or *"List my PGYER apps"*.
+Then ask your agent things like *"Build it, upload to PGYER and send me
+the install link"*, *"List my PGYER apps"* or *"Build every pull request
+and post the install link on it"*. For agents and CI, a separate key with
+the "CI upload" preset is best: it can only upload and read results.
 
 ### Using this skill in other AI agents
 

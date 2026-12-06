@@ -1,13 +1,26 @@
 # GitLab CI — Android project publishing to PGYER.
 #
 # Drop this into your repo as .gitlab-ci.yml (or merge with an existing one).
-# For iOS use ios.yml. GitLab does not have an official PGYER plugin, so we
-# use PGYER's bundled shell script.
+# For iOS use ios.yml. For HarmonyOS, use the publish job below with the
+# .hap path, on a runner that can build HarmonyOS. GitLab does not have an
+# official PGYER plugin, so we use PGYER's official shell script.
 #
 # Required setup:
-#   1. Generate an API key at https://www.pgyer.com/account/api
+#   1. Create an API key at https://www.pgyer.com/account/api
+#      (a separate key with the "CI 上传 / CI upload" preset is best).
 #   2. In GitLab: Settings -> CI/CD -> Variables, add:
-#        PGYER_API_KEY    (Protected, Masked)
+#        PGYER_API_KEY            (Protected, Masked)
+#        PGYER_INSTALL_PASSWORD   (Protected, Masked; only for password install)
+#      Protected variables reach only protected branches such as main: a
+#      manual run on another branch gets no key.
+#   3. Copy the skill's scripts/pgyer_upload.sh to ci/pgyer_upload.sh in this
+#      repository and commit it.
+#
+# Signing: assembleRelease needs release signing (a signingConfig with the
+# keystore and passwords provided as CI secrets). Without it, Gradle writes
+# app-release-unsigned.apk, which cannot be installed. If release signing is
+# not set up in CI, build with assembleDebug and upload
+# app/build/outputs/apk/debug/app-debug.apk instead.
 #
 # Trigger: pushes to main, or manual run from the pipelines UI.
 
@@ -38,26 +51,30 @@ publish:pgyer:
     - apk add --no-cache curl bash openssl
   script:
     - |
-      curl -fsSL \
-        https://raw.githubusercontent.com/PGYER/upload-app-api-example/main/shell-demo/pgyer_upload.sh \
-        -o pgyer_upload.sh
-      chmod +x pgyer_upload.sh
-      # -j prints JSON; the install short URL is at data.buildShortcutUrl
-      ./pgyer_upload.sh -k "$PGYER_API_KEY" -j \
+      set -o pipefail
+      # ci/pgyer_upload.sh is a copy of scripts/pgyer_upload.sh from the PGYER
+      # skill (or shell-demo/pgyer_upload.sh from PGYER/upload-app-api-example),
+      # committed to this repository so the job does not download code at run time.
+      # The script reads the key from the PGYER_API_KEY CI/CD variable.
+      # -j adds the full JSON result after the summary lines.
+      bash ci/pgyer_upload.sh -j \
         -d "$CI_COMMIT_TITLE" \
-        "$APK_PATH" | tee pgyer-result.json
-      SHORTCUT=$(grep -o '"buildShortcutUrl":"[^"]*"' pgyer-result.json | cut -d'"' -f4)
-      echo "Install URL: https://www.pgyer.com/$SHORTCUT"
+        "$APK_PATH" | tee pgyer-result.log
+      BUILD_KEY=$(grep -o '"buildKey":"[^"]*"' pgyer-result.log | head -n1 | cut -d'"' -f4)
+      test -n "$BUILD_KEY" || { echo "Upload result has no buildKey"; exit 1; }
+      echo "Install this build: https://www.pgyer.com/$BUILD_KEY"
   artifacts:
+    when: always
     paths:
-      - pgyer-result.json
+      - pgyer-result.log
     expire_in: 1 month
   rules:
     - if: $CI_COMMIT_BRANCH == "main"
     - if: $CI_PIPELINE_SOURCE == "web"
 
 # Want install password / expiry / channel? Add flags to pgyer_upload.sh:
-#   -t 2 -p qa2026                  -> password install
-#   --install-date 1 --install-start-date 2026-01-01 --install-end-date 2026-12-31
-#   --channel-shortcut my-channel   -> update a specific channel slug
-# Run `./pgyer_upload.sh -h` for the full list.
+#   -t 2 -p "$PGYER_INSTALL_PASSWORD" -> password install (keep the password in a masked variable)
+#   -t 3                            -> invite-only install
+#   -e 1 -s 2026-01-01 -E 2026-12-31 -> install period
+#   -c my-channel                   -> update a specific channel slug
+# Run `bash ci/pgyer_upload.sh -h` for the full list.

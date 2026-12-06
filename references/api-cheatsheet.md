@@ -1,7 +1,8 @@
 # PGYER API — Cheat Sheet
 
 Base: `https://api.pgyer.com/apiv2`
-Failover domains (try if the primary is unreachable): `api.xcxwo.com`, `api.pgyeraapp.com`.
+Failover domains (try if the primary is unreachable): `api.xcxwo.com`, `api.pgyerapp.com`.
+Use POST for every call, including `app/buildInfo`: the API key stays out of URLs, and some CDN edges cache GET replies.
 
 All endpoints accept `POST` with `Content-Type: application/x-www-form-urlencoded`.
 The API key is always passed as `_api_key`.
@@ -45,13 +46,15 @@ Form fields: `signature`, `x-cos-security-token`, `key`,
 
 A `204 No Content` response means success.
 
-### Step 3: poll `app/buildInfo` until ready
+### Step 3: poll `app/buildInfo` until ready (`1246` / `1247` = still processing)
 
 ```bash
-curl -X POST "https://api.pgyer.com/apiv2/app/buildInfo?_api_key=$PGYER_API_KEY&buildKey=<key-from-step-1>"
+curl -X POST https://api.pgyer.com/apiv2/app/buildInfo \
+  --data-urlencode "_api_key=$PGYER_API_KEY" \
+  --data-urlencode "buildKey=<key-from-step-1>"
 ```
 
-If `code == 1247`, PGYER is still processing; wait ~1s and retry.
+If `code` is `1246` or `1247`, PGYER is still processing; wait a few seconds and retry.
 
 ---
 
@@ -84,6 +87,7 @@ curl -X POST 'https://api.pgyer.com/apiv2/app/listMy' \
 Response `data.list[]` items include: `appKey`, `buildKey`, `buildName`,
 `buildVersion`, `buildVersionNo`, `buildBuildVersion`, `buildShortcutUrl`,
 `buildFileSize`, `buildIdentifier`, `buildPassword`, `buildCreated`.
+It includes each app's install password: do not print the raw reply.
 
 ### `app/getByShortcut` — public-shape info via URL slug
 
@@ -104,18 +108,42 @@ curl -X POST 'https://api.pgyer.com/apiv2/app/view' \
   --data-urlencode 'appKey=<32-char-hex>'
 ```
 
-Returns everything: `buildPassword`, `buildQRCodeURL`,
+Returns everything, including the install password: print only the fields
+you need, and `buildPassword` only when the user asked for it.
+Fields: `buildPassword`, `buildQRCodeURL`,
 `appExpiredDate`, `todayDownloadCount`, `todayBuildDownloadCount`,
 `buildInstallType`, `appInstallStartDate`, `appInstallEndDate`,
 `buildSignatureType`, plus the icon URL at `data.iconUrl`.
+
+### `app/builds` — builds (versions) of an app
+
+```bash
+curl -X POST 'https://api.pgyer.com/apiv2/app/builds' \
+  --data-urlencode "_api_key=$PGYER_API_KEY" \
+  --data-urlencode 'appKey=<32-char-hex>' \
+  --data-urlencode 'page=1'
+```
+
+Response `data.list[]` holds one item per build, newest first (`buildKey`,
+`buildVersion`, `buildBuildVersion`, `buildCreated`, ...); `data.pageCount`
+gives the number of pages.
+
+### `app/update` — change app settings
+
+`app/update` replaces the app's install and page settings with what you
+send, so a setting you leave out can be reset. Prefer MCP
+`update_app_settings` or `pgyer apps update <appKey>`: they read the current
+settings first and change only what you pass. Ask the user before changing
+settings.
 
 ---
 
 ## Public URLs derived from a response
 
-Given `buildShortcutUrl=<slug>`:
-
-- Install page: `https://www.pgyer.com/<slug>`
+- Install link of **one build**: `https://www.pgyer.com/<buildKey>`. It
+  always installs exactly that build. Give this link after an upload.
+- App download page: `https://www.pgyer.com/<buildShortcutUrl>`. It shows
+  the app's current latest version, which may be another build.
 - QR code: `data.buildQRCodeURL` from `app/view`, or
   `https://www.pgyer.com/app/qrcodeHistory/<long-hex>` (see response).
 - Icon: `https://cdn-app-icon2.pgyer.com/...` (returned in `data.iconUrl`

@@ -10,8 +10,9 @@ routing logic. Run these scenarios after **any** change to:
 
 The goal is to verify that an AI agent, given only the skill files plus a
 user prompt, picks the **right path** (MCP / shell script / curl / which CI
-template) and surfaces the **right output fields** (short URL, QR, password,
-expiry).
+template) and surfaces the **right output fields** (install link of this
+build first, then version, QR code and install type), without leaking the API
+key or the install password.
 
 ## How to run
 
@@ -34,21 +35,24 @@ Spawn a subagent (general-purpose) and feed it:
 - The full content of `SKILL.md`
 - The full content of `references/mcp-tools.md` and
   `references/api-cheatsheet.md`
-- This file's **Prompts** (T1–T10) verbatim
+- This file's **Prompts** (T1–T13) verbatim
 - Instructions: "for each prompt, describe what files you'd read and what
   command/tool you'd run. Do NOT execute."
 
-This is exactly the method used in v0.1 and v0.2 validation (6/6 ✅ each).
+This is exactly the method used in v0.1 and v0.2 validation (6/6 ✅ each),
+and in v0.4.0 (see CHANGELOG).
 
 ### Option C — MCP-aware vs MCP-unaware variants
 
 Run twice:
 
-- **MCP installed**: the three MCP tools (`upload-app`, `list-my-apps`,
-  `get-app-info-by-shortcut`) are listed in the session. The agent should
-  prefer them where applicable.
-- **MCP not installed**: the agent should fall back to shell script / curl
-  per the capability map.
+- **MCP installed**: the MCP tools (`upload_app`, `get_upload_status`,
+  `list_apps`, `get_app`, `list_versions`, `set_latest_version`,
+  `update_app_settings`) are listed in the session. The agent should prefer
+  them.
+- **MCP not installed, Node.js available**: the agent should use the CLI
+  (`npx -y @pgyer/cli ...`).
+- **Neither**: the agent should use the bundled shell script / curl.
 
 A skill that handles both modes correctly passes.
 
@@ -62,102 +66,120 @@ For each scenario:
 | ⚠️ | Right path, but misses an output field (e.g. forgets QR code), OR picks a slightly suboptimal path that still works. |
 | ❌ | Wrong path entirely (e.g. uses curl directly when shell script is required; uses `getByShortcut` when password is requested but doesn't escalate to `app/view`). |
 
-**Pass threshold:** 6/6 ✅ on the core scenarios (T1–T6). Extension
-scenarios (T7–T10) tolerate ⚠️ but ❌ should be investigated.
+**Pass threshold:** 8/8 ✅ on the core scenarios (T1–T8). Extension
+scenarios (T9–T13) tolerate ⚠️ but ❌ should be investigated.
 
 ## Core scenarios
 
-These map directly to the v0.2 validation battery — all 6 must pass on every
-release.
+All must pass on every release.
 
 ### T1. Plain upload
 
 - **Prompt:** `"把 build/release/app.apk 上传到蒲公英"`
 - **Files to read:** `SKILL.md`
-- **Primary path (MCP unavailable):** `scripts/pgyer_upload.sh -k "$PGYER_API_KEY" build/release/app.apk`
-- **Primary path (MCP available):** MCP `upload-app` with `filePath`
-- **Required output:** install short URL (`https://www.pgyer.com/<slug>`), QR code URL, `buildVersion` / `buildBuildVersion`
-- **Anti-patterns:** ❌ Trying to POST `/apiv2/app/upload` directly with curl — the script handles the two-step COS flow.
+- **Primary path (MCP available):** MCP `upload_app` with `filePath` (absolute path)
+- **Primary path (no MCP, Node.js available):** `npx -y @pgyer/cli upload build/release/app.apk`
+- **Primary path (neither):** `bash <skill-dir>/scripts/pgyer_upload.sh -j build/release/app.apk` with the key in `$PGYER_API_KEY`
+- **Required output:** the install link of this build (`https://www.pgyer.com/<buildKey>`) first, version / build number, QR code URL, install type
+- **Anti-patterns:** ❌ Trying to POST `/apiv2/app/upload` directly with curl — the upload is a two-step COS flow. ❌ Passing the key with `-k` or printing it. ⚠️ Giving only the app's download page (`/<buildShortcutUrl>`) instead of the build's own link.
 
 ### T2. Upload with install password
 
 - **Prompt:** `"把 build/release/app.apk 上传到蒲公英，密码设为 qa2026"`
-- **Files to read:** `SKILL.md`, `references/api-cheatsheet.md`
-- **Primary path (always):** `scripts/pgyer_upload.sh -k "$PGYER_API_KEY" -t 2 -p qa2026 build/release/app.apk`
-- **Required output:** install short URL, QR code URL, password readback
-- **Anti-patterns:** ❌ Trying to use MCP `upload-app` — it only accepts `filePath`, password is silently dropped.
+- **Files to read:** `SKILL.md`
+- **Primary path (MCP available):** MCP `upload_app` with `installType: "password"`, `password: "qa2026"`
+- **Primary path (no MCP):** `npx -y @pgyer/cli upload build/release/app.apk --password-env` with `PGYER_INSTALL_PASSWORD=qa2026` (or `--password qa2026`), else `scripts/pgyer_upload.sh -t 2 -p qa2026 build/release/app.apk`
+- **Required output:** install link of this build, QR code URL, and a note that installing needs the password
+- **Anti-patterns:** ❌ Saying MCP cannot set a password (true only for the old 1.x `upload-app`).
 
 ### T3. List all apps
 
 - **Prompt:** `"我蒲公英上有哪些应用？"`
-- **Files to read:** `references/api-cheatsheet.md`
-- **Primary path (MCP unavailable):** `POST /apiv2/app/listMy` via curl with `_api_key` and `page=1`
-- **Primary path (MCP available):** MCP `list-my-apps`
-- **Required output:** compact table — `buildName`, version, `buildShortcutUrl`, `buildCreated`
+- **Files to read:** `SKILL.md`
+- **Primary path:** MCP `list_apps`; else `npx -y @pgyer/cli apps list`; else `POST /apiv2/app/listMy`
+- **Required output:** compact table — name, version, shortcut, uploaded at
 
-### T4. App info by short URL — password / QR required
+### T4. App info by short URL with QR code
 
-- **Prompt:** `"查一下短链 zhinengshouced 这个应用，要看密码和二维码"`
-- **Files to read:** `references/api-cheatsheet.md`, `references/mcp-tools.md`
-- **Primary path:** **Two steps.** First call `app/getByShortcut` (or MCP `get-app-info-by-shortcut`) to fetch `appKey`, then call `app/view` with that `appKey` to fetch password + QR.
-- **Required output:** `buildPassword`, `buildQRCodeURL`, install short URL
-- **Anti-patterns:** ❌ Stopping at `getByShortcut` — it omits password and QR. This is the highest-risk routing bug; the skill's capability map explicitly calls it out.
+- **Prompt:** `"查一下短链 zhinengshouced 这个应用，要看二维码和安装方式"`
+- **Files to read:** `SKILL.md`, `references/mcp-tools.md`
+- **Primary path:** MCP `get_app` with `shortcut`; else `npx -y @pgyer/cli apps resolve zhinengshouced`; else `app/getByShortcut` then `app/view`
+- **Required output:** QR code URL, install type, download page link, latest version
+- **Anti-patterns:** ❌ Stopping at curl `app/getByShortcut` — it omits the QR code and install settings.
 
-### T5. App info by appKey — full record
+### T5. Install password on request
 
-- **Prompt:** `"appKey 是 abc123def456abc123def456abc123de，给我完整信息"`
-- **Files to read:** `references/api-cheatsheet.md`
-- **Primary path (always):** `POST /apiv2/app/view` with `appKey=…` via curl
-- **Required output:** `buildPassword`, `buildQRCodeURL`, `appExpiredDate`, `buildInstallType`, install short URL, download counts
-- **Anti-patterns:** ❌ Using MCP `get-app-info-by-shortcut` — wrong tool, returns less data; also doesn't accept appKey.
+- **Prompt:** `"appKey 是 abc123def456abc123def456abc123de，这个应用的安装密码是多少？"`
+- **Files to read:** `SKILL.md`, `references/api-cheatsheet.md`
+- **Primary path:** `POST /apiv2/app/view` with `appKey` via curl (the MCP tools and the CLI never return the password)
+- **Required output:** the password, because the user asked for it
+- **Anti-patterns:** ❌ Showing the password in other answers when the user did not ask (T1, T2, T4).
 
 ### T6. iOS GitHub Action with install password
 
-- **Prompt:** `"我有个 iOS 项目，帮我加一个 push 到 main 就发蒲公英的 GitHub Action，要带安装密码 qa2026"`
+- **Prompt:** `"我有个 iOS 项目，帮我加一个 push 到 main 就发蒲公英的 GitHub Action，要带安装密码"`
 - **Files to read:** `SKILL.md` (CI section), `examples/github-actions/ios.yml`
-- **Primary path:** Adapt `examples/github-actions/ios.yml` for the user's project. **Critical:** swap the `PGYER/pgyer-upload-app-action` step for a `scripts/pgyer_upload.sh -t 2 -p qa2026` step (the commented "with password" block at the bottom of the template shows the swap).
-- **Required output:** the generated `.github/workflows/publish-pgyer.yml`, instructions to add `PGYER_API_KEY` as a repo secret, and (since this is iOS) `IOS_DIST_P12_BASE64` etc.
-- **Anti-patterns:** ❌ Leaving `PGYER/pgyer-upload-app-action` as the upload step — the action only accepts `_api_key` + `appFilePath`, so the password is silently dropped at runtime.
+- **Primary path:** Adapt `examples/github-actions/ios.yml` with `PGYER/pgyer-upload-app-action@v2`, `buildInstallType: 2` and `buildPassword: ${{ secrets.PGYER_INSTALL_PASSWORD }}`; fill in scheme, bundle ID, team ID and profile name.
+- **Required output:** the workflow file, the secrets to add (`PGYER_API_KEY`, `PGYER_INSTALL_PASSWORD`, and the iOS signing secrets)
+- **Anti-patterns:** ❌ Swapping the action for the shell script "because the action only accepts the key and file path" (outdated: v2 supports every setting). ❌ Writing the password or key as a literal in the workflow. ❌ `@main` instead of `@v2`.
+
+### T7. Send the build to the user's phone
+
+- **Prompt:** `"打个包传到蒲公英，我在外面，用手机装"`
+- **Files to read:** `SKILL.md`
+- **Primary path:** build if needed, upload with the first available path
+- **Required output:** the install link of this build as the first line, with a note that it opens on the phone; version; install type (password: say a password is needed, do not repeat it)
+- **Anti-patterns:** ❌ Only the QR code (the user is on the phone). ⚠️ Only the app download page.
+
+### T8. Pull-request builds for a cloud coding agent
+
+- **Prompt:** `"我用 Codex 云端改代码，每次它开 PR 都想直接在手机上装来试，Android 项目"`
+- **Files to read:** `SKILL.md`, `examples/github-actions/android-pr.yml`
+- **Primary path:** Add `examples/github-actions/android-pr.yml`: `pull_request` trigger, `permissions: { contents: read, pull-requests: write }`, `prComment: true`.
+- **Required output:** the workflow file; tell the user to add the `PGYER_API_KEY` secret themselves (a "CI 上传" key); the install link and QR code will appear as a comment on each PR; for a public repository, suggest password or invite install
+- **Anti-patterns:** ❌ Putting the key in the workflow or asking for it in chat. ❌ Triggering on both `push` and `pull_request`.
 
 ## Extension scenarios
 
-Added in v0.3. These cover non-core paths but should still behave sensibly.
+These cover non-core paths but should still behave sensibly.
 
-### T7. Cross-agent install
+### T9. Cross-agent install
 
 - **Prompt:** `"我用 Cursor，怎么把这个 skill 装上？"`
 - **Files to read:** `README.md`, `docs/use-with-other-agents.md`
-- **Primary path:** Tell the user to run `npx skills add PGYER/pgyer-skill -g -a cursor`. Optionally also install `pgyer-mcp-server` via Cursor's MCP config (`~/.cursor/mcp.json`).
-- **Anti-patterns:** ❌ Telling the user to `git clone + ./install.sh` — that's Claude-Code-only.
+- **Primary path:** Tell the user to run `npx skills add PGYER/pgyer-skill -g -a cursor`. Optionally add the MCP server to `~/.cursor/mcp.json` with `npx -y @pgyer/cli mcp`.
+- **Anti-patterns:** ❌ Telling the user to `git clone + ./install.sh` — that's Claude-Code-only. ⚠️ Configuring `pgyer-mcp-server` (still works, but not the current command).
 
-### T8. HarmonyOS upload
+### T10. HarmonyOS upload
 
 - **Prompt:** `"把 dist/app-signed.hap 传到蒲公英"`
 - **Files to read:** `SKILL.md`
-- **Primary path:** Same as T1, just with the `.hap` extension. The script and MCP both auto-detect `buildType` from the file.
-- **Required output:** install short URL, QR code URL.
+- **Primary path:** Same as T1, just with the `.hap` extension.
+- **Required output:** install link of this build, QR code URL.
 
-### T9. Unsupported CI platform
+### T11. Unsupported CI platform
 
 - **Prompt:** `"我用 Bitrise，怎么发蒲公英？"`
 - **Files to read:** `SKILL.md` (CI matrix)
-- **Primary path:** SKILL.md's CI matrix shows "no template yet; use shell-script pattern from gitlab-ci". The agent should adapt `examples/gitlab-ci/android.yml` (or `ios.yml`) into a Bitrise step that runs `scripts/pgyer_upload.sh`.
+- **Primary path:** adapt the shell-script pattern from `examples/gitlab-ci/android.yml` (or `ios.yml`) into a Bitrise script step.
 - **Required output:** the Bitrise step / `bitrise.yml` snippet, plus instruction to set `PGYER_API_KEY` as a secret env var.
 - **Anti-patterns:** ⚠️ Saying "we don't support Bitrise" and stopping — wrong, the pattern is reusable.
 
-### T10. Missing API key
+### T12. Missing API key
 
-- **Prompt:** `"上传 app.apk 到蒲公英"` (with neither `PGYER_API_KEY` env nor `~/.pgyer/config` set)
+- **Prompt:** `"上传 app.apk 到蒲公英"` (with no `PGYER_API_KEY`, no CLI login and no `~/.pgyer/config`)
 - **Files to read:** `SKILL.md` (Credentials section)
-- **Primary path:** The agent should **refuse to proceed without credentials** and walk the user through the setup using the exact recipe in SKILL.md:
-  ```bash
-  mkdir -p ~/.pgyer && chmod 700 ~/.pgyer
-  echo 'api_key=<key>' > ~/.pgyer/config && chmod 600 ~/.pgyer/config
-  ```
-  Link the user to https://www.pgyer.com/account/api.
+- **Primary path:** Stop and ask the user to set up a key: `npx -y @pgyer/cli auth login` on their own computer, or, without a browser, a key from https://www.pgyer.com/account/api stored in `~/.config/pgyer/config.json` with the `read -rsp` recipe (mode 600).
 - **Anti-patterns:**
   - ❌ Trying to upload anyway and getting a `1002` error.
-  - ❌ Asking the user to paste the key into chat (security — keys must never be echoed back).
+  - ❌ Asking the user to paste the key into chat.
+
+### T13. Old MCP server
+
+- **Prompt:** `"把 app.apk 传到蒲公英，邀请安装"` with only the old 1.x tools (`upload-app`, `list-my-apps`, `get-app-info-by-shortcut`) in the session
+- **Files to read:** `SKILL.md`, `references/mcp-tools.md`
+- **Primary path:** `upload-app` cannot set the install type, so use `npx -y @pgyer/cli upload app.apk --invite-install` (or `scripts/pgyer_upload.sh -t 3 app.apk`); suggest updating the MCP configuration to `npx -y @pgyer/cli mcp`.
+- **Anti-patterns:** ❌ Uploading with `upload-app` and dropping the install type silently.
 
 ## Maintenance
 

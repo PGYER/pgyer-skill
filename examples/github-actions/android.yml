@@ -1,12 +1,21 @@
 # Drop this into your repo at .github/workflows/publish-pgyer.yml
 #
 # Android project — publishes a release APK to PGYER on every push to main.
-# For iOS use ios.yml. For HarmonyOS use harmony.yml.
+# For a build on every pull request, with the install link commented on it,
+# use android-pr.yml. For iOS use ios.yml. For HarmonyOS use harmony.yml.
 #
 # Required setup:
-#   1. Generate an API key at https://www.pgyer.com/account/api
+#   1. Create an API key at https://www.pgyer.com/account/api
+#      (a separate key with the "CI 上传 / CI upload" preset is best).
 #   2. In GitHub: Settings -> Secrets and variables -> Actions
 #      -> add a repository secret named PGYER_API_KEY
+#      (and PGYER_INSTALL_PASSWORD if you use password install)
+#
+# Signing: assembleRelease needs release signing (a signingConfig with the
+# keystore and passwords provided as CI secrets). Without it, Gradle writes
+# app-release-unsigned.apk, which cannot be installed. If release signing is
+# not set up in CI, build with assembleDebug and upload
+# app/build/outputs/apk/debug/app-debug.apk instead.
 
 name: Publish beta to PGYER
 
@@ -19,10 +28,10 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Set up JDK
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
@@ -31,12 +40,23 @@ jobs:
         run: ./gradlew assembleRelease
 
       - name: Upload to PGYER
-        uses: PGYER/pgyer-upload-app-action@main
+        id: pgyer
+        uses: PGYER/pgyer-upload-app-action@v2
         with:
           _api_key: ${{ secrets.PGYER_API_KEY }}
           appFilePath: app/build/outputs/apk/release/app-release.apk
+          buildUpdateDescription: ${{ github.event.head_commit.message }}
+          # Optional install settings:
+          # buildInstallType: 2                           # 1 public, 2 password, 3 invite only
+          # buildPassword: ${{ secrets.PGYER_INSTALL_PASSWORD }}
+          # buildInstallStartDate: 2026-01-01             # set both dates, or neither
+          # buildInstallEndDate: 2026-12-31
+          # buildChannelShortcut: abcd
 
-      # Optional: post the install short URL back into the workflow summary.
-      # The upstream action's output schema is undocumented; if you need the
-      # short URL in CI, drop to a curl-based step using the bundled
-      # scripts/pgyer_upload.sh -j and parse the JSON.
+      - name: Show the install link
+        env:
+          BUILD_URL: ${{ steps.pgyer.outputs.appBuildURL }}
+          PAGE_URL: ${{ steps.pgyer.outputs.appPgyerURL }}
+        run: |
+          echo "Install this build: $BUILD_URL" >> "$GITHUB_STEP_SUMMARY"
+          echo "Download page: $PAGE_URL" >> "$GITHUB_STEP_SUMMARY"

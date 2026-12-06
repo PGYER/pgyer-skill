@@ -7,14 +7,97 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-06
+
+Brings the skill in line with PGYER's current tools. Agents that installed
+0.3.0 were sent down outdated paths.
+
+### Changed
+- **MCP tools renamed upstream.** The skill now looks for the current MCP
+  tools (`upload_app`, `get_upload_status`, `list_apps`, `get_app`,
+  `list_versions`, `set_latest_version`, `update_app_settings`) started with
+  `npx -y @pgyer/cli mcp`. Before, it looked for the 1.x names
+  (`upload-app`, ...), never found them and always fell back to the script.
+  The 1.x names are still recognised, with a hint to update.
+- **Every upload setting works on every path.** `upload_app`, the CLI and
+  the GitHub Action v2 support install type, password, install period,
+  channel and release notes. The skill no longer sends agents to the shell
+  script for these, and no longer says the Action only accepts the key and
+  file path.
+- **New path: the PGYER CLI** (`npx -y @pgyer/cli`), between MCP and the
+  shell script.
+- **The install link of the uploaded build comes first**
+  (`https://www.pgyer.com/<buildKey>`), with a note that it opens on the
+  phone, because the user may be away from the computer. The app's download
+  page is listed after it.
+- **The install password is not repeated** unless the user asks for it; the
+  MCP tools and the CLI never return it.
+- **Credentials:** the CLI login (`npx -y @pgyer/cli auth login`) is the
+  suggested setup on a personal computer; a separate "CI 上传" key for agents
+  and CI; never `-k` on the command line.
+- GitHub Actions templates use `PGYER/pgyer-upload-app-action@v2` (was
+  `@main`), `actions/checkout@v5`, show the build's install link in the job
+  summary, and list the optional install settings as Action inputs.
+- iOS templates (GitHub Actions and GitLab CI): manual signing with the
+  team ID, bundle ID and provisioning profile name passed to both archive
+  and export (the export failed without them); the runner's default Xcode
+  instead of the missing Xcode 15.4; no `xcpretty`.
+- GitLab CI templates: run a copy of the upload script committed to the
+  repository instead of downloading it at run time; fail the job when the
+  upload fails (it used to pass with an empty link); read the key from the
+  `PGYER_API_KEY` variable (no `-k`); print the build's own install link;
+  the flag list matches the script (`-e/-s/-E`, `-c`, `-t 3`).
+- Credentials without a browser are stored in `~/.config/pgyer/config.json`,
+  which the CLI, the MCP server and the script all read, with a recipe that
+  keeps the key out of the shell history. `~/.pgyer/config` still works.
+- MCP setup no longer puts the key into client configuration files: sign in
+  with `auth login` and the server reads the saved key.
+- The CI matrix lists the official Jenkins plugin and Gradle plugin.
+- Upload guidance: when to build debug or release, where Gradle and
+  HarmonyOS outputs are, that install type and password apply to the whole
+  app, and HarmonyOS signing requirements.
+- fastlane example reads the install password from a secret.
+- Android templates explain that `assembleRelease` needs release signing in
+  CI (or use a debug build); iOS templates install the provisioning profile
+  where both Xcode 16+ and older versions look; setup lists include
+  `PGYER_INSTALL_PASSWORD`; GitLab keeps the upload log when the job fails.
+- A complete `curl` recipe that loads the key from the CLI login or
+  `~/.pgyer/config` in the same shell call (a `VAR=... curl "$VAR"` prefix
+  sends an empty key), and guidance to print only the needed fields of
+  replies that contain the install password.
+- `1246` is documented as "still processing" alongside `1247`, and what to
+  do when the script stops waiting after about a minute.
+- MCP, VS Code, Cursor and Codex setup in README and
+  `docs/use-with-other-agents.md` now uses `npx -y @pgyer/cli mcp`.
+
 ### Added
-- `tests/scenarios.md` — canonical regression battery for SKILL.md's
-  routing logic. 6 core scenarios (mirrored from v0.1 / v0.2 validation)
-  + 4 extension scenarios (cross-agent install, HarmonyOS, unsupported CI
-  platform, missing API key). Documents how to run via fresh AI session
-  or subagent simulation, with a ✅ / ⚠️ / ❌ grading rubric.
-- README 反馈与贡献 section now points at `tests/scenarios.md` as the
-  expected gate for SKILL.md / references/ changes.
+- `examples/github-actions/android-pr.yml`: builds every pull request and
+  comments the install link and QR code on it (`prComment: true`). For
+  reviewers on the phone and for cloud coding agents that deliver pull
+  requests.
+- `references/mcp-tools.md` rewritten for the current tools, with the
+  1.x → current mapping.
+- `references/cli.md`: CLI commands, options and `--json` fields.
+- `references/api-cheatsheet.md`: `app/builds`, a warning about raw
+  `app/update`, and per-build install links.
+- `references/troubleshooting.md`: invite-only installs, iOS UDIDs, and
+  uploads stuck on `api.pgyerapp.com`.
+- `tests/scenarios.md`: regression battery for the routing in SKILL.md
+  (added after 0.3.0, unreleased until now), updated to the new routing,
+  with new scenarios for send-to-phone, pull-request builds and the old MCP
+  server. README points to it as the gate for SKILL.md / references/
+  changes.
+
+### Fixed
+- `scripts/pgyer_upload.sh` refreshed from upstream
+  (`PGYER/upload-app-api-example` 109023e). The old copy called the API over
+  plain `http://`, sending the API key unencrypted. The new one uses HTTPS,
+  reads the key from `PGYER_API_KEY` or the CLI login, redacts secrets in
+  verbose logs, retries uploads, fixes the misspelled fallback domain
+  (`api.pgyerapp.com`), checks the build status with POST, and prints the
+  build's own install link.
+- `references/api-cheatsheet.md` and `troubleshooting.md`: the fallback
+  domain is `api.pgyerapp.com`, not `api.pgyeraapp.com`.
 
 ## [0.3.0] - 2026-05-20
 
