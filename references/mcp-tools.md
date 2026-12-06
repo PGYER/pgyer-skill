@@ -1,72 +1,136 @@
 # PGYER MCP Server — Tool Reference
 
-The official MCP server is published as the npm package `pgyer-mcp-server`
-(source: https://github.com/PGYER/pgyer-mcp-server). It is recommended when
-the user wants the simplest possible upload flow, with no extra parameters.
+PGYER's official MCP server is part of the PGYER CLI (npm package
+[`@pgyer/cli`](https://www.npmjs.com/package/@pgyer/cli), source
+https://github.com/PGYER/pgyer-cli). Start it with `npx -y @pgyer/cli mcp`.
+The `pgyer-mcp-server` package 2.x starts the same server, so existing
+configurations with `npx -y pgyer-mcp-server` keep working.
+
+It reads the API key from `PGYER_API_KEY`, or from the login saved by
+`pgyer auth login`. It needs Node.js 20.19 or later.
 
 ## Install
 
+On the user's own computer, sign in once with `npx -y @pgyer/cli auth login`;
+the server then reads the saved key and the configuration needs no key:
+
 ```bash
-claude mcp add --transport stdio pgyer \
-  --env PGYER_API_KEY=<key> \
-  -- npx -y pgyer-mcp-server
+# Claude Code
+claude mcp add pgyer -- npx -y @pgyer/cli mcp
+# or, with a key from an environment variable the user has set:
+claude mcp add pgyer --env PGYER_API_KEY="$PGYER_API_KEY" -- npx -y @pgyer/cli mcp
+
+# Codex (~/.codex/config.toml); raise the 60-second tool timeout for large uploads
+# [mcp_servers.pgyer]
+# command = "npx"
+# args = ["-y", "@pgyer/cli", "mcp"]
+# tool_timeout_sec = 900
 ```
 
-Equivalent commands exist for VSCode (`code --add-mcp ...`) and Codex
-(`codex mcp add ...`). See the upstream README for details.
+Cursor, Claude Desktop, VS Code, Windsurf and other clients: see
+`docs/use-with-other-agents.md`.
 
-## Tools exposed
+## Tools
 
-The MCP server currently exposes **only three** tools. Anything outside
-this list requires the curl / shell-script path.
+| Tool | What it does | Changes data |
+|---|---|---|
+| `upload_app` | Upload an .apk / .ipa / .hap with any upload setting, wait for processing, return the install link of this build | yes (adds a build) |
+| `get_upload_status` | Check a build that was still processing | no |
+| `list_apps` | List apps, 20 per page | no |
+| `get_app` | App details by appKey or shortcut; one older build with appKey + buildKey | no |
+| `list_versions` | Builds of an app, newest first | no |
+| `set_latest_version` | Set or remove the latest-version mark of a build | yes — ask the user first |
+| `update_app_settings` | Change shortcut, install type, password, install period, page settings | yes — ask the user first; `dryRun: true` previews |
 
-### `upload-app`
+There is no delete tool, and no tool returns the install password.
 
-Upload an iOS / Android / HarmonyOS package.
-
-| Param | Type | Required | Notes |
-|---|---|---|---|
-| `filePath` | string | yes | Absolute or relative path to `.ipa`, `.apk`, or `.hap` |
-
-**Limitation:** the MCP tool only accepts `filePath`. It does NOT expose
-`buildInstallType`, `buildPassword`, `buildUpdateDescription`,
-`buildInstallDate`, `buildInstallStartDate`, `buildInstallEndDate`, or
-`buildChannelShortcut`. If the user needs any of those, fall back to
-`scripts/pgyer_upload.sh`.
-
-**Returns:** the full `buildInfo` response (see `api-cheatsheet.md` for shape).
-
-### `list-my-apps`
-
-Paginated list of every app the API key owns.
+### `upload_app`
 
 | Param | Type | Required | Notes |
 |---|---|---|---|
-| `page` | number | no | 1-indexed; defaults to 1 |
+| `filePath` | string | yes | Absolute path of the `.apk`, `.ipa` or `.hap` |
+| `updateDescription` | string | no | Release notes for this build |
+| `description` | string | no | App description on the download page |
+| `installType` | `public` / `password` / `invite` | no | Leave out to keep the app's current setting |
+| `password` | string | no | Install password; implies `password` |
+| `installStartDate`, `installEndDate` | `YYYY-MM-DD` | no | Set both, or neither |
+| `channelShortcut` | string | no | Publish to a channel download link |
+| `oversea` | boolean | no | `true` overseas network, `false` mainland China; leave out to auto-detect |
+| `processingTimeoutSeconds` | integer 1–3600 | no | How long to wait for processing |
 
-**Returns:** `{ code, message, data: { list: [...] } }`. Each list item
-contains `appKey`, `buildKey`, `buildName`, `buildVersion`, `buildVersionNo`,
-`buildBuildVersion`, `buildShortcutUrl`, `buildFileSize`, `buildCreated`,
-`buildIdentifier`, `buildPassword`, `buildIcon`, etc.
+Only the settings you pass change; the app keeps its current values for the
+rest. PGYER matches the package to an existing app by package name / bundle
+ID, or creates the app on the first upload.
 
-### `get-app-info-by-shortcut`
+**Returns** (structured content):
 
-Lookup an app's current build by its short URL slug.
+- `status`: `published`, or `processing` when the wait ended first
+- `buildKey`
+- `installUrl` — `https://www.pgyer.com/<buildKey>`, the install link of
+  **this** build. Give it to the user first.
+- `appName`, `platform`, `version`, `versionCode`, `buildNumber`, `identifier`
+- `shortcut`, `downloadPageUrl` — the app's download page, which always shows
+  the newest build
+- `qrCodeUrl`, `installType`, `fileName`, `fileSize`, `createdAt`
+
+When `status` is `processing`, call `get_upload_status` with the `buildKey`
+(optionally `waitSeconds` up to 600). Do not upload again.
+
+### `get_upload_status`
 
 | Param | Type | Required | Notes |
 |---|---|---|---|
-| `buildShortcutUrl` | string | yes | The slug after `pgyer.com/`, e.g. `zhinengshouced` |
+| `buildKey` | string | yes | From `upload_app` |
+| `waitSeconds` | integer 0–600 | no | Keep checking for up to this long (default: check once) |
 
-**Returns:** build info — but note this returns **less** than `app/view`.
-It omits `buildPassword`, `buildQRCodeURL`, `appExpiredDate`, download counts,
-and other admin-side fields. For the full record, use the curl path against
-`app/view` with `appKey`.
+Returns the same shape as `upload_app`.
 
-## When NOT to use MCP
+### `list_apps`
 
-Drop to the shell-script / curl path when the user asks for any of:
+| Param | Type | Required |
+|---|---|---|
+| `page` | integer ≥ 1 | no |
 
-- Upload with **password**, **install type**, **expiry**, **channel**, or **update description**
-- Full app metadata including **QR code URL**, **password**, **expiry**, **download counts**
-- **Build history** beyond the latest (MCP has no list-builds tool)
-- **Tester / member / feedback** management (MCP has no tools for these yet)
+Returns `page`, `pageCount`, `totalApps` and `apps[]` with `appKey`, `name`,
+`platform`, `version`, `buildNumber`, `identifier`, `shortcut`,
+`downloadPageUrl`, `latestBuildKey`, `lastUploadAt`.
+
+### `get_app`
+
+| Param | Type | Required | Notes |
+|---|---|---|---|
+| `appKey` | string | one of the two | |
+| `shortcut` | string | one of the two | Slug or full `https://www.pgyer.com/<shortcut>` URL |
+| `buildKey` | string | no | A specific build (only with `appKey`) |
+
+Returns name, version, download page, `qrCodeUrl`, `installType`,
+`installPeriod`, page settings. The password is never returned: if the user
+explicitly asks for it, use `app/view` (see `api-cheatsheet.md`).
+
+### `list_versions`
+
+`appKey` or `shortcut`, optional `page`. Returns `versions[]` with
+`buildKey`, version, build number, `isLatest`, `createdAt`, and so on.
+
+### `set_latest_version`
+
+`buildKey`, optional `latest` (default `true`; `false` removes the mark).
+
+### `update_app_settings`
+
+`appKey` plus any of `shortcut`, `installType`, `password`,
+`installStartDate` + `installEndDate`, `removeInstallPeriod`, `language`
+(`zh` / `en` / `auto`), `versionSource` (`pgyer` / `app`), `autoSync`,
+`showPgyerCopyright`, `dryRun`.
+
+## Old tool names (pgyer-mcp-server 1.x)
+
+If the session lists these instead, the user runs `pgyer-mcp-server` 1.x:
+
+| 1.x tool | Current tool | Note |
+|---|---|---|
+| `upload-app` | `upload_app` | 1.x accepts only `filePath`: for any other setting use the CLI or the script |
+| `list-my-apps` | `list_apps` | |
+| `get-app-info-by-shortcut` | `get_app` | 1.x returns less: no QR code or install settings |
+
+Suggest updating the MCP configuration to `npx -y @pgyer/cli mcp`.

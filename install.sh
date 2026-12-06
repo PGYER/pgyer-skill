@@ -52,15 +52,14 @@ echo
 echo "✓ Installed to $TARGET"
 echo
 echo "Next steps:"
-echo "  1. Set your API key (one of):"
+echo "  1. Sign in once (saves the API key on this computer):"
+echo "       npx -y @pgyer/cli auth login"
+echo "     or set a key from https://www.pgyer.com/account/api:"
 echo "       export PGYER_API_KEY=<your key>"
-echo "       echo 'api_key=<your key>' > ~/.pgyer/config && chmod 600 ~/.pgyer/config"
-echo "     Get a key at https://www.pgyer.com/account/api"
 echo
-echo "  2. (Recommended) Install the official MCP server for nicer UX:"
-echo "       claude mcp add --transport stdio pgyer \\"
-echo "         --env PGYER_API_KEY=\$PGYER_API_KEY \\"
-echo "         -- npx -y pgyer-mcp-server"
+echo "  2. (Recommended) Install the official MCP server (Node.js 20.19+):"
+echo "       claude mcp add pgyer -- npx -y @pgyer/cli mcp"
+echo "     (it reads the login from step 1, so no key goes into the configuration)"
 echo
 echo "  3. Restart your Claude Code session and ask:"
 echo "       \"List my PGYER apps\" or \"上传 app.apk 到蒲公英\""

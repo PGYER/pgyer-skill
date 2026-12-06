@@ -36,39 +36,67 @@ Full agent list and CLI documentation: https://github.com/vercel-labs/skills
 
 ## Install the PGYER MCP server (orthogonal, also recommended)
 
-Cleaner uploads and listings come from PGYER's official MCP server. Install
-it alongside the skill:
+PGYER's official MCP server lets the agent upload with every setting, wait
+for processing and hand back the install link of the build. It is part of
+the PGYER CLI and needs Node.js 20.19 or later.
+
+Sign in once with `npx -y @pgyer/cli auth login`. The server reads the saved
+key, so none of the configurations below needs to contain it. Never put a key
+into a configuration file inside a project: it is easily committed.
 
 ```bash
 # Claude Code
-claude mcp add --transport stdio pgyer \
-  --env PGYER_API_KEY=<your_key> \
-  -- npx -y pgyer-mcp-server
+claude mcp add pgyer -- npx -y @pgyer/cli mcp
 
-# Codex CLI
-codex mcp add pgyer --env PGYER_API_KEY=<your_key> -- npx -y pgyer-mcp-server
-
-# VSCode
-code --add-mcp '{"name":"pgyer","command":"npx","args":["-y","pgyer-mcp-server"],"env":{"PGYER_API_KEY":"<your_key>"}}'
+# Codex CLI (raise the 60-second tool timeout for large uploads in ~/.codex/config.toml:
+# tool_timeout_sec = 900 under [mcp_servers.pgyer])
+codex mcp add pgyer -- npx -y @pgyer/cli mcp
 ```
 
-For Cursor, Windsurf, Cline, Continue, and any other MCP-compatible client,
-add this to your tool's MCP config file:
+VS Code (`.vscode/mcp.json`). Without a saved login, this version asks for
+the key when the server starts, so the key is not stored in the file:
+
+```json
+{
+  "inputs": [
+    { "type": "promptString", "id": "pgyer-api-key", "description": "PGYER API Key", "password": true }
+  ],
+  "servers": {
+    "pgyer": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "@pgyer/cli", "mcp"],
+      "env": { "PGYER_API_KEY": "${input:pgyer-api-key}" }
+    }
+  }
+}
+```
+
+For Cursor, Claude Desktop, Windsurf, Cline, Continue, and any other
+MCP-compatible client, add this to your tool's global MCP config file:
 
 ```json
 {
   "mcpServers": {
     "pgyer": {
       "command": "npx",
-      "args": ["-y", "pgyer-mcp-server"],
-      "env": { "PGYER_API_KEY": "<your_key>" }
+      "args": ["-y", "@pgyer/cli", "mcp"]
     }
   }
 }
 ```
 
+Without `auth login` (for example on a remote machine), the server also
+reads `PGYER_API_KEY` from its environment, or from
+`~/.config/pgyer/config.json` (see the skill's Credentials section).
+
+Existing configurations with `npx -y pgyer-mcp-server` keep working: the
+`pgyer-mcp-server` package 2.x starts the same server. If the agent lists
+the old tool names (`upload-app`, `list-my-apps`), npx is running a cached
+1.x: change the configuration to `@pgyer/cli mcp`.
+
 Common locations (subject to change; consult your tool's docs):
-- **Cursor**: `~/.cursor/mcp.json` (global) or `.cursor/mcp.json` (per-project)
+- **Cursor**: `~/.cursor/mcp.json` (global; per-project `.cursor/mcp.json` also works, but never put a key in it)
 - **Windsurf**: `~/.codeium/windsurf/mcp_config.json`
 - **Cline**: VSCode settings → Cline → MCP servers
 - **Continue**: `~/.continue/config.json` under `mcpServers`
@@ -106,7 +134,7 @@ system_prompt = "\n\n---\n\n".join([
 
 client = anthropic.Anthropic()
 response = client.messages.create(
-    model="claude-opus-4-7",
+    model="claude-opus-5-5",
     max_tokens=4096,
     system=system_prompt,
     tools=[
@@ -119,7 +147,7 @@ response = client.messages.create(
 ```
 
 For native MCP integration in the SDK, see Anthropic's MCP docs at
-https://docs.claude.com — you can connect to `pgyer-mcp-server` over stdio
+https://docs.claude.com — you can connect to `npx -y @pgyer/cli mcp` over stdio
 without writing tool definitions yourself.
 
 ## Shell-script-only fallback
@@ -132,15 +160,19 @@ self-contained:
 git clone https://github.com/PGYER/pgyer-skill.git
 export PGYER_API_KEY=<your_key>
 
-# Public install:
-./pgyer-skill/scripts/pgyer_upload.sh -k "$PGYER_API_KEY" build/app.apk
+# Keep the app's install setting:
+./pgyer-skill/scripts/pgyer_upload.sh build/app.apk
 
 # Password install:
-./pgyer-skill/scripts/pgyer_upload.sh -k "$PGYER_API_KEY" -t 2 -p qa2026 build/app.ipa
+./pgyer-skill/scripts/pgyer_upload.sh -t 2 -p qa2026 build/app.ipa
 
-# JSON output (for the agent to parse):
-./pgyer-skill/scripts/pgyer_upload.sh -k "$PGYER_API_KEY" -j build/app.apk
+# Also print the full JSON result (for the agent to parse):
+./pgyer-skill/scripts/pgyer_upload.sh -j build/app.apk
 ```
+
+The script reads the key from `PGYER_API_KEY`; avoid `-k`, which puts the
+key in the process list. Its `Build:` line is the link that installs
+exactly this build.
 
 Run `./scripts/pgyer_upload.sh -h` for the full option list. This is the
 lowest-common-denominator path.
@@ -149,7 +181,7 @@ lowest-common-denominator path.
 
 | Component | Portable to other agents? |
 |---|---|
-| `pgyer-mcp-server` (separate repo) | ✅ Works in any MCP-compatible client |
+| PGYER MCP server (`npx -y @pgyer/cli mcp`) | ✅ Works in any MCP-compatible client |
 | `references/*.md` (PGYER API knowledge) | ✅ Paste into rules/instructions or load via `@Docs` |
 | `scripts/pgyer_upload.sh` | ✅ Any agent shells out to it |
 | `examples/*.yml` (CI/CD templates) | ✅ Fully agent-agnostic |
@@ -165,6 +197,6 @@ Claude-Code-specific, and `npx skills add` makes it irrelevant.
 PRs welcome. The pattern is always:
 1. Install via `npx skills add -a <agent>` if the CLI supports it.
 2. Otherwise, paste `SKILL.md` body into the tool's rules / instructions.
-3. Make sure `PGYER_API_KEY` is exported (or `~/.pgyer/config` is set).
+3. Make sure `PGYER_API_KEY` is exported, or the user has run `npx -y @pgyer/cli auth login`.
 
 If your tool can do (1) or (2), this skill works.

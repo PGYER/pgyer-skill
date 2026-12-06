@@ -27,8 +27,8 @@ platform :ios do
 
     pgyer(
       api_key: ENV['PGYER_API_KEY'],
-      password: 'qa2026',           # optional, omit for public install
-      install_type: '2',            # 1=public, 2=password, 3=invite
+      install_type: '2',            # 1=public, 2=password, 3=invite; omit to keep the app's setting
+      password: ENV['PGYER_INSTALL_PASSWORD'], # only with install_type '2'; keep it in a secret
       update_description: 'fix login crash'
     )
   end
@@ -48,7 +48,6 @@ also reusable here.
 
 ## When the plugin is NOT enough
 
-The fastlane plugin covers the common upload flags. If you need something more
-exotic (e.g. updating a specific `buildChannelShortcut`, or polling
-`app/buildInfo` for a custom callback), drop down to
-`scripts/pgyer_upload.sh` instead — see `references/api-cheatsheet.md`.
+The fastlane plugin covers the common upload flags. If you need something it
+does not support, drop down to `scripts/pgyer_upload.sh` (see
+`scripts/README.md`) or the PGYER CLI (`references/cli.md`).

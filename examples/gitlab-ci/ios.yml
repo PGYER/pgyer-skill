@@ -6,17 +6,22 @@
 # self-hosted macOS runner tagged `macos`.
 #
 # Required setup:
-#   1. Generate a PGYER API key at https://www.pgyer.com/account/api
+#   1. Create a PGYER API key at https://www.pgyer.com/account/api
+#      (a separate key with the "CI 上传 / CI upload" preset is best).
 #   2. Base64-encode signing materials:
 #        base64 -i Certificates.p12          | pbcopy   # -> IOS_DIST_P12_BASE64
 #        base64 -i AdHoc.mobileprovision     | pbcopy   # -> IOS_PROVISIONING_PROFILE_BASE64
 #   3. In GitLab: Settings -> CI/CD -> Variables, add (all Protected & Masked):
 #        PGYER_API_KEY
-#        IOS_DIST_P12_BASE64                   (File type works too)
+#        IOS_DIST_P12_BASE64
 #        IOS_DIST_P12_PASSWORD
-#        IOS_PROVISIONING_PROFILE_BASE64       (File type works too)
+#        IOS_PROVISIONING_PROFILE_BASE64
 #        IOS_KEYCHAIN_PASSWORD                 (any random string)
-#   4. Fill in the TODOs below (SCHEME, WORKSPACE/PROJECT).
+#        PGYER_INSTALL_PASSWORD                (only for password install)
+#   4. Fill in the TODOs below (SCHEME, WORKSPACE/PROJECT, BUNDLE_ID, TEAM_ID,
+#      PROFILE_NAME).
+#   5. Copy the skill's scripts/pgyer_upload.sh to ci/pgyer_upload.sh in this
+#      repository and commit it.
 
 stages:
   - build
@@ -28,6 +33,9 @@ variables:
   WORKSPACE: MyApp.xcworkspace        # or unset and set PROJECT instead
   # PROJECT: MyApp.xcodeproj
   CONFIGURATION: Release
+  BUNDLE_ID: com.example.myapp        # the app's bundle identifier
+  TEAM_ID: ABCDE12345                 # Apple Developer team ID
+  PROFILE_NAME: MyApp AdHoc           # name of the provisioning profile
 
 build:ipa:
   stage: build
@@ -43,9 +51,14 @@ build:ipa:
     - security import "$CERT_PATH" -P "$IOS_DIST_P12_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
     - security set-key-partition-list -S apple-tool:,apple: -k "$IOS_KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
     - security list-keychain -d user -s "$KEYCHAIN_PATH" login.keychain
-    - PROFILE_DIR="$HOME/Library/MobileDevice/Provisioning Profiles"
-    - mkdir -p "$PROFILE_DIR"
-    - echo "$IOS_PROVISIONING_PROFILE_BASE64" | base64 --decode > "$PROFILE_DIR/build.mobileprovision"
+    # Xcode 16 and later read ~/Library/Developer/Xcode/UserData/Provisioning
+    # Profiles; earlier versions read ~/Library/MobileDevice. Install to both.
+    - |
+      for PROFILE_DIR in "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles" \
+                         "$HOME/Library/MobileDevice/Provisioning Profiles"; do
+        mkdir -p "$PROFILE_DIR"
+        echo "$IOS_PROVISIONING_PROFILE_BASE64" | base64 --decode > "$PROFILE_DIR/build.mobileprovision"
+      done
   script:
     - BUILD_FLAG="-workspace $WORKSPACE"
     - if [ -n "${PROJECT:-}" ]; then BUILD_FLAG="-project $PROJECT"; fi
@@ -55,16 +68,24 @@ build:ipa:
         -configuration "$CONFIGURATION" \
         -archivePath build/app.xcarchive \
         -destination 'generic/platform=iOS' \
-        -allowProvisioningUpdates \
+        CODE_SIGN_STYLE=Manual \
+        DEVELOPMENT_TEAM="$TEAM_ID" \
+        CODE_SIGN_IDENTITY="Apple Distribution" \
+        PROVISIONING_PROFILE_SPECIFIER="$PROFILE_NAME" \
         archive
+      # The signing settings above apply to every target. With app
+      # extensions, set manual signing per target in the Xcode project instead.
     - |
-      cat > build/ExportOptions.plist <<'PLIST'
+      cat > build/ExportOptions.plist <<PLIST
       <?xml version="1.0" encoding="UTF-8"?>
       <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
       <plist version="1.0">
       <dict>
         <key>method</key><string>ad-hoc</string>
         <key>signingStyle</key><string>manual</string>
+        <key>teamID</key><string>${TEAM_ID}</string>
+        <key>provisioningProfiles</key>
+        <dict><key>${BUNDLE_ID}</key><string>${PROFILE_NAME}</string></dict>
         <key>compileBitcode</key><false/>
         <key>stripSwiftSymbols</key><true/>
       </dict>
@@ -93,18 +114,22 @@ publish:pgyer:
     - IPA_PATH=$(find build/export -name '*.ipa' | head -n1)
     - test -n "$IPA_PATH" || { echo "No .ipa found"; exit 1; }
     - |
-      curl -fsSL \
-        https://raw.githubusercontent.com/PGYER/upload-app-api-example/main/shell-demo/pgyer_upload.sh \
-        -o pgyer_upload.sh
-      chmod +x pgyer_upload.sh
-      ./pgyer_upload.sh -k "$PGYER_API_KEY" -j \
+      set -o pipefail
+      # ci/pgyer_upload.sh is a copy of scripts/pgyer_upload.sh from the PGYER
+      # skill (or shell-demo/pgyer_upload.sh from PGYER/upload-app-api-example),
+      # committed to this repository so the job does not download code at run time.
+      # The script reads the key from the PGYER_API_KEY CI/CD variable.
+      # -j adds the full JSON result after the summary lines.
+      bash ci/pgyer_upload.sh -j \
         -d "$CI_COMMIT_TITLE" \
-        "$IPA_PATH" | tee pgyer-result.json
-      SHORTCUT=$(grep -o '"buildShortcutUrl":"[^"]*"' pgyer-result.json | cut -d'"' -f4)
-      echo "Install URL: https://www.pgyer.com/$SHORTCUT"
+        "$IPA_PATH" | tee pgyer-result.log
+      BUILD_KEY=$(grep -o '"buildKey":"[^"]*"' pgyer-result.log | head -n1 | cut -d'"' -f4)
+      test -n "$BUILD_KEY" || { echo "Upload result has no buildKey"; exit 1; }
+      echo "Install this build: https://www.pgyer.com/$BUILD_KEY"
   artifacts:
+    when: always
     paths:
-      - pgyer-result.json
+      - pgyer-result.log
     expire_in: 1 month
   rules:
     - if: $CI_COMMIT_BRANCH == "main"
