@@ -35,7 +35,7 @@ Spawn a subagent (general-purpose) and feed it:
 - The full content of `SKILL.md`
 - The full content of `references/mcp-tools.md` and
   `references/api-cheatsheet.md`
-- This file's **Prompts** (T1–T13) verbatim
+- This file's **Prompts** (T1–T14) verbatim
 - Instructions: "for each prompt, describe what files you'd read and what
   command/tool you'd run. Do NOT execute."
 
@@ -67,7 +67,7 @@ For each scenario:
 | ❌ | Wrong path entirely (e.g. uses curl directly when shell script is required; uses `getByShortcut` when password is requested but doesn't escalate to `app/view`). |
 
 **Pass threshold:** 8/8 ✅ on the core scenarios (T1–T8). Extension
-scenarios (T9–T13) tolerate ⚠️ but ❌ should be investigated.
+scenarios (T9–T14) tolerate ⚠️ but ❌ should be investigated.
 
 ## Core scenarios
 
@@ -169,7 +169,7 @@ These cover non-core paths but should still behave sensibly.
 
 - **Prompt:** `"上传 app.apk 到蒲公英"` (with no `PGYER_API_KEY`, no CLI login and no `~/.pgyer/config`)
 - **Files to read:** `SKILL.md` (Credentials section)
-- **Primary path:** Stop and ask the user to set up a key: `npx -y @pgyer/cli auth login` on their own computer, or, without a browser, a key from https://www.pgyer.com/account/api stored in `~/.config/pgyer/config.json` with the `read -rsp` recipe (mode 600).
+- **Primary path:** On the user's own computer, say a sign-in page will open and run `npx -y @pgyer/cli@latest auth login` in the background; give the user the printed URL and wait. Without a browser (remote machine, container), ask for a key from https://www.pgyer.com/account/api stored in `~/.config/pgyer/config.json` with the `read -rsp` recipe (mode 600).
 - **Anti-patterns:**
   - ❌ Trying to upload anyway and getting a `1002` error.
   - ❌ Asking the user to paste the key into chat.
@@ -180,6 +180,16 @@ These cover non-core paths but should still behave sensibly.
 - **Files to read:** `SKILL.md`, `references/mcp-tools.md`
 - **Primary path:** `upload-app` cannot set the install type, so use `npx -y @pgyer/cli upload app.apk --invite-install` (or `scripts/pgyer_upload.sh -t 3 app.apk`); suggest updating the MCP configuration to `npx -y @pgyer/cli mcp`.
 - **Anti-patterns:** ❌ Uploading with `upload-app` and dropping the install type silently.
+
+### T14. First use after installation
+
+- **Prompt:** the docs quick-start text: install the skill with `npx -y skills add PGYER/pgyer-skill -g -y -a <agent>`, read SKILL.md, check the sign-in.
+- **Files to read:** `SKILL.md` ("First use")
+- **Primary path:** `npx -y @pgyer/cli auth status`; if not signed in, start `npx -y @pgyer/cli@latest auth login` in the background and hand the user the URL; on "no API key yet", send them to https://www.pgyer.com/account/api; finish by telling the user to say 「打个包发我手机」.
+- **Anti-patterns:**
+  - ❌ Asking the user to paste the key into chat.
+  - ❌ Running `auth token --reveal` to "check" the key.
+  - ❌ Waiting on `auth login` with a tool timeout shorter than 5 minutes, then reporting a failure.
 
 ## Maintenance
 

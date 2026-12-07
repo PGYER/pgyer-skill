@@ -19,6 +19,27 @@ Use the first path that is available. All three call the same PGYER API.
 
 If the session lists the **old** MCP tools `upload-app`, `list-my-apps` or `get-app-info-by-shortcut`, the user has `pgyer-mcp-server` 1.x. Those tools still work, but `upload-app` takes only `filePath`: use path 2 or 3 for any other upload setting, and suggest changing the MCP configuration to `npx -y @pgyer/cli mcp`.
 
+## First use: check the sign-in
+
+Right after the skill is installed, and before the first upload in a session, check that PGYER can be reached with a key:
+
+1. Run `npx -y @pgyer/cli auth status`. "Logged in as …" means the CLI login is saved (the uKey it shows is not the API key). A set `$PGYER_API_KEY`, or a key in `~/.pgyer/config` (see Credentials), also counts.
+2. If there is no key and the user is at this computer, start the browser login yourself. Say first that a PGYER sign-in page will open:
+
+   ```bash
+   npx -y @pgyer/cli@latest auth login
+   ```
+
+   It opens the PGYER website in the user's browser, prints the sign-in URL to stderr and waits up to 5 minutes, so run it in the background or with a tool timeout over 300 seconds. Give the user the URL in case no browser window opened, and wait for the command to finish. It saves the key and never prints it. `@latest` makes `npx` fetch CLI 0.3.3 or later instead of an older cached copy.
+   - "This PGYER account has no API key yet": the account (new accounts, or keys revoked after 180 idle days) has no key. Ask the user to create one on https://www.pgyer.com/account/api, then run the login again.
+   - "Timed out": ask whether they signed in, and run it again if they want.
+   - "Browser login requires Human mode": an older CLI ran. Ask the user to run `npx -y @pgyer/cli@latest auth login` in their own terminal window.
+   - On a remote machine, in a container, over SSH or in a cloud agent, the browser cannot reach the CLI. Use the "Without a browser" route under Credentials instead.
+3. Optionally confirm with `npx -y @pgyer/cli apps list` (a new account has no apps, which is fine).
+4. Tell the user how to ask from now on, for example 「打个包发我手机」 / "build it and send it to my phone".
+
+The skill does not update itself. If the user meets behaviour that this file does not describe, suggest updating it with `npx -y skills update -g`.
+
 ## Credentials
 
 PGYER authenticates with an API key from https://www.pgyer.com/account/api. The key can be in three places (first match wins):
@@ -46,7 +67,7 @@ Refer to the key only as `$PGYER_API_KEY`, so it stays out of the commands you s
 
 If there is no key, stop and ask the user to set one up. Never ask them to paste the key into the chat. Suggest, in this order:
 
-- On their own computer: `npx -y @pgyer/cli auth login`. It opens the PGYER website in their browser and saves the key once they sign in. Run it for them only if they agree.
+- On their own computer: the browser login described under "First use". You can run it; the user only signs in in the browser.
 - Without a browser (remote machine, container): create a key on https://www.pgyer.com/account/api and store it where the CLI, the MCP server and the script all read it. In bash, this asks for the key without showing it:
 
   ```bash

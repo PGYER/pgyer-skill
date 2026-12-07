@@ -99,9 +99,23 @@ If the user can't find their key:
      recipe in SKILL.md's Credentials section (the CLI, the MCP server and
      the script read that file).
 
-Or, on their own computer, run `npx -y @pgyer/cli auth login`: it signs in
-through the browser and saves the key for the CLI, the MCP server and the
-bundled script.
+Or, on their own computer, run `npx -y @pgyer/cli@latest auth login` (you
+can run it for them; see "First use" in SKILL.md): it signs in through the
+browser and saves the key for the CLI, the MCP server and the bundled script.
+
+### Login said "successful", but `auth status` says "Not logged in"
+
+CLI 0.3.2 and older saved an empty key when the account had no API key (new
+accounts get none by default, and keys are revoked after 180 idle days).
+Create a key on https://www.pgyer.com/account/api, then run
+`npx -y @pgyer/cli@latest auth login` again. From 0.3.3 the CLI says
+"This PGYER account has no API key yet" instead.
+
+### `auth login`: "Browser login requires Human mode"
+
+An older CLI (before 0.3.3) ran without a terminal. Run
+`npx -y @pgyer/cli@latest auth login`, or ask the user to run it in their own
+terminal window.
 
 If the key was pasted into a chat or repo, treat it as compromised:
 delete it on the same page and create a new one.
