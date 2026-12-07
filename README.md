@@ -51,10 +51,10 @@ cd pgyer-skill
 **方式 1：浏览器登录（推荐用于个人电脑）**
 
 ```bash
-npx -y @pgyer/cli auth login
+npx -y @pgyer/cli@latest auth login
 ```
 
-登录蒲公英后，API Key 会保存在本机，MCP 服务器、命令行工具和自带脚本都能读取。
+登录蒲公英后，API Key 会保存在本机，MCP 服务器、命令行工具和自带脚本都能读取。也可以交给 Agent：安装 Skill 后，Agent 会检查登录，需要时自己运行这条命令（命令行工具 0.3.3 起支持），您只需在打开的浏览器中登录。账户还没有 API Key 时，请先在 [蒲公英 API 页面](https://www.pgyer.com/account/api) 生成。
 
 也可以在 [蒲公英 API 页面](https://www.pgyer.com/account/api) 创建 API Key 后手动配置。
 给 AI agent 或 CI 使用时，建议单独创建一个「CI 上传」类型的 Key：它只能上传和查询，可以随时单独作废。
@@ -176,8 +176,9 @@ comments the install link on it.
 # Install via the open skills CLI (recommended — works for 50+ agents)
 npx skills add PGYER/pgyer-skill -g
 
-# Sign in once (saves the API key on this computer)
-npx -y @pgyer/cli auth login
+# Sign in once (saves the API key on this computer). Your agent can also
+# run this for you after installing the skill; you only sign in in the browser.
+npx -y @pgyer/cli@latest auth login
 # or set a key from https://www.pgyer.com/account/api
 export PGYER_API_KEY=<your key>
 

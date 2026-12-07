@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.4.3] - 2026-12-07
+
+### Added
+- "First use: check the sign-in": right after installation the agent runs
+  `auth status`, and without a key starts `npx -y @pgyer/cli@latest auth
+  login` itself (CLI 0.3.3 and later run without a terminal). The user only
+  signs in in the browser. It covers accounts without an API key, timeouts,
+  older CLIs and remote machines, and how to update the skill
+  (`npx -y skills update -g`).
+
+### Changed
+- The no-key advice no longer asks the user to run the browser login in
+  their own terminal window.
+
 ## [0.4.2] - 2026-12-06
 
 ### Fixed

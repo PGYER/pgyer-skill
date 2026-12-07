@@ -75,12 +75,19 @@ with `-f` unless the user said so.
 ## Account
 
 ```bash
-npx -y @pgyer/cli auth login    # opens the browser; saves the key
+npx -y @pgyer/cli@latest auth login    # opens the browser; saves the key (see below)
 npx -y @pgyer/cli auth status   # account name and user key (uKey), not the API key
 npx -y @pgyer/cli auth logout
 ```
 
 Do not run `auth token --reveal`: it prints the API key.
+
+`auth login` (0.3.3 and later) runs without a terminal: it prints the sign-in
+URL to stderr and waits up to 300 seconds (`--timeout <seconds>`) for the user
+to sign in in the browser; `--no-browser` only prints the URL. Run it in the
+background or with a longer tool timeout. The browser must be on the same
+computer. It fails at once when `CI` is set, and saves nothing when the account
+has no API key yet ("create one on https://www.pgyer.com/account/api").
 
 ## MCP server
 
